@@ -224,13 +224,39 @@ We are actively building the **Preparation Ecosystem** for HireCompass, consisti
     2. In `components/features/agent/agent-chat.tsx`: Monitors pathname and body attributes (`data-in-exam="true"`, `exam-mode-active` class, `exam-mode-change` event). Immediately closes any open panel, dismisses popups, and returns `null`.
     3. In `components/features/assessment/exam-environment.tsx`: Automatically sets `data-in-exam="true"` and `exam-mode-active` on `document.body` during mount, and cleans up on unmount/exit.
   - Verified clean `npm run lint` (0 errors) and `npx tsc --noEmit` (0 errors).
-- **2026-10-03 (The Griller — Next Question Progression & Answer Rewrite Loop)**:
-  - Solved dead-end simulation stop after answering a question:
-    1. In `app/api/prep/griller/route.ts`: Supported `action: "next_question"` and decoupled answer evaluation from asking the next question. Answering provides dedicated evaluation in `reply` with the 10-point scorecard. When the candidate requests the next question, the AI generates a brand-new technical question probing a different architectural layer or failure scenario of the project (`scorecard: null`).
-    2. In `components/features/prep/griller-tab.tsx`:
-       - Added **"Proceed to Next Question"** button directly on the scorecard and in an ambient Call-To-Action banner above the composer (`handleNextQuestion`), ensuring continuous multi-turn defense rounds.
-       - Added **"Rewrite / Improve Answer"** button (`handleRewriteAnswer`) that loads the candidate's previous answer back into the composer, rolls back the session stream to the active question, and enables candidates to incorporate their critique and aim for a 10/10 score.
-  - Verified clean `npm run lint` (0 errors) and `npx tsc --noEmit` (0 errors).
+- **2026-10-04 (Phase 12 Complete — Comprehensive Structural Redesign & Information Architecture Overhaul)**:
+  - Eliminated the dated "card-above-card / card-in-card" AI-slop layout by removing the nested outer wrapper card in `components/layout/dashboard-shell.tsx`, creating an edge-to-edge, modern SaaS workspace canvas.
+  - Re-architected navigation from 17 flat links into 4 Semantic Workflow Engines + Mission Control in `components/layout/sidebar.tsx`:
+    1. **Mission Control** (`/dashboard`): Primary cockpit for daily operational focus.
+    2. **Pipeline & Tracking** (`/applications`, `/opportunities`, `/import`, `/outreach`, `/interviews`).
+    3. **Prep & Assessment** (`/assessment`, `/prep/problem-solving`, `/prep`).
+    4. **Career Vault** (`/projects`, `/resumes`).
+    5. **Execution & Insights** (`/planner`, `/reminders`, `/analytics`, `/rejected`).
+  - Created `components/layout/command-palette.tsx`: Omnibar responding to `Cmd+K` / `Ctrl+K` with fuzzy search across all 17 features, tools, sheets, and actions, solving feature blindness and cognitive drop-off.
+  - Upgraded `components/layout/navbar.tsx`: Breadcrumb hierarchy (`Domain / Page`), Omnibar search trigger, quick `+ Add Job` action, deadline notification dropdown, and flush edge-to-edge header.
+  - Redesigned `app/(dashboard)/dashboard/page.tsx` into an actionable Mission Control cockpit:
+    1. Hero Action Directive strip with real-time status pulse and quick launch buttons (`+ Add Opportunity`, `15m Primer`, `The Griller`).
+    2. High-density metric shelf replacing bulky disconnected stat boxes.
+    3. Two-column split layout: Left queue with view switcher (`Active Pipeline` vs `Today's Actions`) and contextual action shortcuts (`Grill`, `STAR`, `Timebox`); Right column with Interview Arena Power Hub, Ghosting Radar, and Activity Pulse.
+  - Created `components/features/pipeline/pipeline-nav.tsx` and mounted into `/applications` and `/opportunities` for unified view switching between Kanban, Table, Smart Importer, Outreach, and Interviews.
+  - Upgraded `app/(dashboard)/prep/page.tsx` with URL parameter tab-switching (`?tab=`) and direct hero links to both the AI Assessment Exam (`/assessment`) and Coding Sheets (`/prep/problem-solving`).
+  - Validated clean `npm run lint` (0 errors) and clean `npx tsc --noEmit` (0 errors).
+- **2026-10-04 (Phase 13 Complete — Emerald Dark Theme, Floating Navigation Dock & Mesmerising Landing Page)**:
+  - **Single Dark Obsidian & Emerald Theme**: Locked `ThemeProvider` permanently to dark mode (`forcedTheme="dark"`), removing theme switching complexity and unifying all color accents to glowing emerald (`#10B981` / `#34D399` / `#059669`).
+  - **Sleek Vector Logo**: Replaced dated `/logo.png` bitmap with `components/ui/logo.tsx` featuring an SVG vector compass reticle icon with radial emerald gradients and sharp typographic wordmark.
+  - **Floating Navigation Dock (`FloatingNav`)**:
+    * Replaced the primitive static vertical sidebar with a floating glassmorphic navigation dock pinned at the top viewport (`components/layout/floating-nav.tsx`).
+    * Includes quick-jump engine pills (`Mission Control`, `Pipeline`, `Prep Arena`, `Vault`, `Execution`), search omnibar trigger (`⌘K`), quick `+ Add Job` modal trigger, deadline alert bell, and full-screen Pop Panel (`Hubs` / `Grid`).
+    * Engine Pop Panel displays all 17 features categorized under the 4 semantic hubs with keyboard escape and backdrop click dismissals.
+    * Unlocks 100% full-width edge-to-edge breathing room in `components/layout/dashboard-shell.tsx`.
+  - **Mesmerising Landing Page (`app/page.tsx`)**:
+    * Built modern conversion-focused public landing page at `/`.
+    * Features glowing emerald hero with live status badges, interactive simulation previews (*The Griller Defense*, *Capgemini Exam Simulator*, *Pipeline Radar*), 4-engine workflow architecture cards, 15-minute adrenaline sprint breakdown, and sticky footer.
+  - **Micro-Animations & Smooth Polish**:
+    * Added subtle CSS keyframe animations in `app/globals.css` (`floatDock`, `pulseEmeraldGlow`, `emerald-scrollbars`).
+  - **Verification**: Verified clean `npx tsc --noEmit` (0 errors) and validated layout rendering and interactions across browser subagent test session.
+
+
 
 
 

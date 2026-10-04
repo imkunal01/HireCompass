@@ -2,12 +2,12 @@
 
 import React, { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { Plus, Columns, RefreshCw } from "lucide-react"
 import { Opportunity, OpportunityStatus } from "@/types/opportunity"
 import { KanbanBoard } from "@/components/features/kanban/kanban-board"
 import { JobDrawer } from "@/components/features/kanban/job-drawer"
 import { AddJobModal } from "@/components/features/kanban/add-job-modal"
 import { ToastProvider } from "@/components/ui/toast"
+import { PipelineNav } from "@/components/features/pipeline/pipeline-nav"
 
 // Rich mock data shown before API is populated
 const MOCK_OPPORTUNITIES: Opportunity[] = [
@@ -85,7 +85,7 @@ export default function ApplicationsPage() {
   const [addModalOpen, setAddModalOpen] = useState(false)
   const [addDefaultStatus, setAddDefaultStatus] = useState<OpportunityStatus>("SAVED")
 
-  const { data: apiOpportunities, isLoading, refetch } = useQuery<Opportunity[]>({
+  const { data: apiOpportunities, isLoading, isFetching, refetch } = useQuery<Opportunity[]>({
     queryKey: ["opportunities"],
     queryFn: async () => {
       const res = await fetch("/api/opportunities")
@@ -106,37 +106,12 @@ export default function ApplicationsPage() {
   return (
     <ToastProvider>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="animate-slide-up flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 dark:bg-indigo-950/80">
-                <Columns className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-              </div>
-              <h2 className="text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight">Application Pipeline</h2>
-            </div>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1.5 ml-10.5">
-              Drag cards between columns to update your application status
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => refetch()}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-slate-700 hover:border-indigo-200 dark:hover:border-indigo-500/40 shadow-sm transition-all duration-150"
-              title="Refresh"
-            >
-              <RefreshCw className="h-4 w-4" />
-            </button>
-            <button
-              onClick={() => handleAddJob()}
-              className="flex items-center gap-2 rounded-xl text-white px-4 py-2.5 text-sm font-semibold transition-all duration-200"
-              style={{ background: 'linear-gradient(135deg, #6366F1 0%, #7C3AED 100%)', boxShadow: '0 4px 12px rgba(99,102,241,0.35)' }}
-            >
-              <Plus className="h-4 w-4" /> Add Job
-            </button>
-          </div>
-        </div>
+        {/* Unified Pipeline Studio Navigation */}
+        <PipelineNav
+          onAddJob={() => handleAddJob("SAVED")}
+          onRefresh={() => refetch()}
+          isRefreshing={isFetching}
+        />
 
         {/* Loading skeleton */}
         {isLoading && (

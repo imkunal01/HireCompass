@@ -2,10 +2,7 @@
 
 import React from "react"
 import { usePathname } from "next/navigation"
-import { useStore } from "@/hooks/useStore"
-import Sidebar from "./sidebar"
-import Navbar from "./navbar"
-import { cn } from "@/lib/utils"
+import { FloatingNav } from "./floating-nav"
 import NotificationInitializer from "@/components/ui/notification-initializer"
 import AgentChat from "@/components/features/agent/agent-chat"
 
@@ -14,43 +11,24 @@ interface DashboardShellProps {
 }
 
 export default function DashboardShell({ children }: DashboardShellProps) {
-  const { sidebarOpen } = useStore()
   const pathname = usePathname()
   const isAssessmentRoute = pathname?.startsWith("/assessment")
 
   return (
-    <div className="relative min-h-[100dvh] flex bg-slate-100/70 dark:bg-[#080C14] font-sans text-slate-900 dark:text-slate-100 selection:bg-indigo-500/30 overflow-x-hidden transition-colors duration-200">
-      {/* Floating Sidebar */}
-      <Sidebar />
+    <div className="relative min-h-[100dvh] flex flex-col bg-[#070B11] text-slate-100 font-sans selection:bg-emerald-500/30 overflow-x-hidden transition-colors duration-200">
+      {/* Ambient background glow accents */}
+      <div className="fixed top-0 left-1/2 -translate-x-1/2 w-[800px] h-[350px] bg-emerald-500/8 blur-[120px] rounded-full pointer-events-none -z-10" />
+      <div className="fixed bottom-0 right-0 w-[500px] h-[300px] bg-teal-500/5 blur-[100px] rounded-full pointer-events-none -z-10" />
 
-      {/* Main Content Area */}
-      <div
-        className={cn(
-          "flex-1 flex flex-col min-w-0 transition-all duration-300 ease-in-out relative",
-          sidebarOpen ? "md:pl-[280px]" : "md:pl-[104px]"
-        )}
-      >
-        {/* Floating Navbar */}
-        <Navbar />
+      {/* Floating Dynamic Navigation Dock & Pop Panel */}
+      <FloatingNav />
 
-        {/* Page Content Container */}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden w-full">
-          {/* Main Content Wrapper with top padding for navbar */}
-          <div className="mx-auto w-full max-w-7xl px-3 sm:px-4 md:px-6 pt-20 md:pt-24 pb-6 md:pb-8 min-h-[calc(100dvh-1rem)]">
-            <div className="bg-white dark:bg-slate-900/80 rounded-2xl md:rounded-3xl shadow-sm dark:shadow-2xl dark:shadow-black/50 border border-slate-200/60 dark:border-slate-800/80 p-4 md:p-7 min-h-[calc(100dvh-8rem)] transition-colors duration-200">
-              {children}
-            </div>
-          </div>
-        </main>
-      </div>
-
-      {/* Mobile Backdrop */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 z-30 bg-slate-900/50 dark:bg-black/70 backdrop-blur-sm md:hidden animate-in fade-in duration-300"
-          onClick={() => useStore.getState().toggleSidebar()}
-        />
-      )}
+      {/* Full-Width Workspace Canvas (No Primitive Sidebar Blocking Space) */}
+      <main className="flex-1 w-full overflow-y-auto overflow-x-hidden pt-20 sm:pt-24 pb-14">
+        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 min-h-[calc(100dvh-6rem)] animate-in fade-in duration-300">
+          {children}
+        </div>
+      </main>
 
       {/* Notification background checker */}
       <NotificationInitializer />

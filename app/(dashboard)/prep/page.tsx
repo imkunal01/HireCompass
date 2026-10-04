@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react"
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 import {
   BrainCircuit,
@@ -20,6 +21,7 @@ import {
   CheckCircle2,
   Clock,
   Compass,
+  Terminal,
 } from "lucide-react"
 import { PrepTab } from "@/types/prep"
 import { cn } from "@/lib/utils"
@@ -87,6 +89,15 @@ const TABS: Array<{
 
 export default function InterviewPrepPage() {
   const [activeTab, setActiveTab] = useState<PrepTab>("war-room")
+  const searchParams = useSearchParams()
+
+  // Handle URL query parameter ?tab=
+  useEffect(() => {
+    const tabParam = searchParams.get("tab") as PrepTab | null
+    if (tabParam && ["war-room", "griller", "star-matrix", "remediation", "primer"].includes(tabParam)) {
+      setActiveTab(tabParam)
+    }
+  }, [searchParams])
 
   // Keyboard navigation shortcuts
   useEffect(() => {
@@ -148,15 +159,23 @@ export default function InterviewPrepPage() {
             </p>
           </div>
 
-          {/* Quick link button to Problem Solving Roadmaps */}
-          <div className="flex flex-wrap items-center gap-3">
+          {/* Quick link buttons to Exam and Sheets */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/assessment"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-gradient-to-r from-rose-600 to-violet-700 hover:from-rose-500 hover:to-violet-600 text-white shadow-md shadow-rose-500/20 transition-all hover:scale-[1.02]"
+            >
+              <Terminal className="w-4 h-4" />
+              <span>AI Assessment Exam</span>
+            </Link>
+
             <Link
               href="/prep/problem-solving"
-              className="inline-flex items-center gap-2.5 px-5 py-3 rounded-2xl font-bold text-xs sm:text-sm bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg shadow-emerald-500/20 hover:shadow-emerald-500/30 transition-all duration-300 hover:scale-[1.02] group"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white shadow-md shadow-emerald-500/20 transition-all hover:scale-[1.02]"
             >
-              <ListChecks className="w-4 h-4 text-emerald-200 group-hover:scale-110 transition-transform" />
-              <span>Problem Solving Sheets</span>
-              <ArrowRight className="w-4 h-4 text-emerald-200 group-hover:translate-x-1 transition-transform" />
+              <ListChecks className="w-4 h-4 text-emerald-200" />
+              <span>Coding Sheets</span>
+              <ArrowRight className="w-3.5 h-3.5 text-emerald-200" />
             </Link>
           </div>
         </div>

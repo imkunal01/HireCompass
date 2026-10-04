@@ -14,6 +14,7 @@ import { SearchBar, highlightText } from "@/components/features/opportunities/se
 import { AddJobModal } from "@/components/features/kanban/add-job-modal"
 import { JobDrawer } from "@/components/features/kanban/job-drawer"
 import { ToastProvider } from "@/components/ui/toast"
+import { PipelineNav } from "@/components/features/pipeline/pipeline-nav"
 
 // Mock data for initial display before API data loads
 const MOCK_OPPS: Opportunity[] = [
@@ -189,26 +190,12 @@ export default function OpportunitiesPage() {
 
   return (
     <ToastProvider>
-      <div className="space-y-5">
-        {/* Page Header */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <Briefcase className="h-5 w-5 text-primary" />
-              <h1 className="text-xl font-bold tracking-tight">Opportunities</h1>
-            </div>
-            <p className="text-sm text-muted-foreground mt-0.5">
-              {filtered.length} result{filtered.length !== 1 ? "s" : ""} found
-              {search && <span> for &quot;<span className="text-foreground">{search}</span>&quot;</span>}
-            </p>
-          </div>
-          <button
-            onClick={() => setAddModalOpen(true)}
-            className="flex items-center gap-2 rounded-xl bg-primary hover:bg-primary/90 text-white px-4 py-2.5 text-sm font-semibold shadow-lg shadow-primary/20 transition-all duration-200"
-          >
-            <Plus className="h-4 w-4" /> Add Job
-          </button>
-        </div>
+      <div className="space-y-6">
+        {/* Unified Pipeline Studio Navigation */}
+        <PipelineNav
+          onAddJob={() => setAddModalOpen(true)}
+          onRefresh={() => queryClient.invalidateQueries({ queryKey: ["opportunities"] })}
+        />
 
         {/* Search + Controls Bar */}
         <div className="flex items-center gap-3 flex-wrap">
