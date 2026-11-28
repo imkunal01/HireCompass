@@ -142,10 +142,10 @@ export default function LandingFooter() {
         <div className="pt-8 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
           <p>Built with care for students and professionals navigating their job search journey.</p>
           <div className="flex items-center gap-6">
-            <Link href="#privacy" className="hover:text-slate-600 transition-colors">
+            <Link href="/privacy" className="hover:text-slate-600 transition-colors">
               Privacy Policy
             </Link>
-            <Link href="#terms" className="hover:text-slate-600 transition-colors">
+            <Link href="/terms" className="hover:text-slate-600 transition-colors">
               Terms of Service
             </Link>
             <Link href="#cookies" className="hover:text-slate-600 transition-colors">

@@ -463,10 +463,10 @@ export default function Navbar() {
   const isInterviewsActive = pathname.startsWith("/interviews")
   const isAnalyticsActive = pathname.startsWith("/analytics")
   const isAdminActive = pathname.startsWith("/admin")
+  const isOutreachActive = pathname.startsWith("/outreach")
   const isToolsActive =
     (pathname.startsWith("/prep") && !pathname.startsWith("/prep/problem-solving")) ||
     pathname.startsWith("/planner") ||
-    pathname.startsWith("/outreach") ||
     pathname.startsWith("/projects") ||
     pathname.startsWith("/resumes") ||
     pathname.startsWith("/rejected") ||
@@ -616,7 +616,28 @@ export default function Navbar() {
                 <span>Analytics</span>
               </Link>
 
-              {/* 8. More / Tools (Mega-Dropdown) */}
+              {/* 8. Outreach — highlighted pill */}
+              <Link
+                href="/outreach"
+                className={cn(
+                  "flex items-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-xl text-xs font-semibold transition-all duration-200 relative",
+                  isOutreachActive
+                    ? "bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm shadow-violet-500/20"
+                    : "bg-gradient-to-r from-violet-500/10 to-purple-500/10 text-violet-700 dark:text-violet-300 border border-violet-200/70 dark:border-violet-700/50 hover:from-violet-500/20 hover:to-purple-500/20 hover:border-violet-300 dark:hover:border-violet-600"
+                )}
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>Outreach</span>
+                {/* glowing dot to draw attention */}
+                {!isOutreachActive && (
+                  <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-violet-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-violet-500" />
+                  </span>
+                )}
+              </Link>
+
+              {/* 9. More / Tools (Mega-Dropdown) */}
               <div className="relative" ref={toolsRef}>
                 <button
                   onClick={() => setToolsOpen((v) => !v)}

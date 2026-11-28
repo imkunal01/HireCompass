@@ -1354,6 +1354,30 @@ export default function DashboardPage() {
                   </span>
                 </Link>
               </div>
+
+              {/* 5. Cold Outreach — full-width highlighted CTA */}
+              <Link
+                href="/outreach"
+                className="relative flex items-center gap-3 p-3 rounded-2xl bg-gradient-to-r from-violet-500/10 via-purple-500/10 to-fuchsia-500/10 hover:from-violet-500/20 hover:via-purple-500/20 hover:to-fuchsia-500/20 border border-violet-200/70 dark:border-violet-700/50 hover:border-violet-300 dark:hover:border-violet-600 transition-all group overflow-hidden"
+              >
+                <span className="absolute inset-0 rounded-2xl ring-1 ring-inset ring-violet-300/20 dark:ring-violet-500/10 pointer-events-none" />
+                <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-md shadow-violet-400/30">
+                  <Send className="h-4 w-4" />
+                  <span className="absolute -top-1 -right-1 flex h-3 w-3">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-violet-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-3 w-3 bg-violet-500 border-2 border-white" />
+                  </span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <span className="text-xs font-bold text-violet-800 dark:text-violet-200 group-hover:text-violet-700">
+                    Cold Outreach
+                  </span>
+                  <p className="text-[10px] text-violet-500/80 dark:text-violet-400/70 leading-tight">
+                    Send AI-personalized emails directly to recruiters
+                  </p>
+                </div>
+                <ArrowRight className="h-4 w-4 text-violet-400 group-hover:text-violet-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+              </Link>
             </div>
 
           </div>
