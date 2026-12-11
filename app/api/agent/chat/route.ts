@@ -15,6 +15,38 @@ import {
 } from "@/lib/ai-quota"
 import { verifyAiRequestSecurity, AI_MAX_TOKENS } from "@/lib/ai-security"
 
+type PersonaMode = "feisty" | "direct"
+
+interface ClientTimeContext {
+  iso?: string
+  localString?: string
+  timeZone?: string
+  hour?: number
+}
+
+const ALLOWED_NAV_ROUTES = [
+  "/dashboard",
+  "/applications",
+  "/opportunities",
+  "/interviews",
+  "/reminders",
+  "/outreach",
+  "/projects",
+  "/prep",
+  "/prep/problem-solving",
+  "/planner",
+  "/analytics",
+  "/rejected",
+  "/resumes",
+  "/import",
+  "/settings",
+] as const
+
+function sanitizeContextValue(val: unknown, maxLen = 80): string {
+  if (typeof val !== "string") return ""
+  return val.replace(/[\r\n\0<>`]/g, " ").trim().slice(0, maxLen)
+}
+
 async function getGroqClientForUser(userId?: string | null) {
   const config = userId ? await getUserAiConfig(userId) : null
   const apiKey = config?.apiKey || process.env.GROQ_API_KEY
@@ -97,7 +129,8 @@ const TOOLS: Groq.Chat.ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "delete_opportunity",
-      description: "Delete a job opportunity by searching for it by company or title",
+      description:
+        "Delete a job opportunity by searching for it by company or title. ONLY call after the user has explicitly confirmed deleting that specific job.",
       parameters: {
         type: "object",
         required: ["search"],
@@ -255,7 +288,8 @@ const TOOLS: Groq.Chat.ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "send_hr_email",
-      description: "Send a customized outreach email to a specific HR/recruiter via Gmail. Generates the email using AI and sends it immediately. Also auto-creates an opportunity and a follow-up reminder.",
+      description:
+        "Send a customized outreach email to a specific HR/recruiter via Gmail. ONLY call after showing a preview (preview_hr_email) and receiving explicit confirmation from the user, or if the user explicitly commands to send immediately without preview.",
       parameters: {
         type: "object",
         required: ["recruiterSearch"],
@@ -293,13 +327,14 @@ const TOOLS: Groq.Chat.ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "draft_followup_email",
-      description: "Draft a polite follow-up email for a ghosted application. Optionally send it via Gmail if requested.",
+      description:
+        "Draft a polite follow-up email for a ghosted application. Always draft first (send: false) so the user can review; ONLY pass send: true after explicit confirmation.",
       parameters: {
         type: "object",
         required: ["company"],
         properties: {
           company: { type: "string", description: "The name of the company to follow up with" },
-          send: { type: "boolean", description: "If true, actually send the email via Gmail (default false)" },
+          send: { type: "boolean", description: "If true, actually send the email via Gmail (default false; only true after confirmation)" },
           recipientEmail: { type: "string", description: "The HR/recruiter email address (required if send is true)" },
         },
       },
@@ -388,6 +423,25 @@ const TOOLS: Groq.Chat.ChatCompletionTool[] = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "navigate",
+      description:
+        "Navigate the user to a specific HireCompass page when they ask to open, go to, or view a section (e.g. applications, interviews, outreach, planner, prep, sheets, reminders, projects, analytics, settings).",
+      parameters: {
+        type: "object",
+        required: ["page"],
+        properties: {
+          page: {
+            type: "string",
+            enum: [...ALLOWED_NAV_ROUTES],
+            description: "Target dashboard route path",
+          },
+        },
+      },
+    },
+  },
 ]
 
 // ─── Tool executor ────────────────────────────────────────────────────────────
@@ -399,19 +453,34 @@ type ToolResult = {
   navigateTo?: string
 }
 
-async function executeTool(name: string, args: any, userId?: string | null): Promise<ToolResult> {
-  if (!userId) {
-    if (name === "navigate") {
-      return {
-        success: true,
-        message: `Navigating to ${args.page}`,
-        navigateTo: args.page,
-      }
+async function executeTool(
+  name: string,
+  args: any,
+  userId?: string | null,
+  personaMode: PersonaMode = "feisty"
+): Promise<ToolResult> {
+  if (name === "navigate") {
+    const targetPage = typeof args.page === "string" ? args.page.trim() : ""
+    if (!ALLOWED_NAV_ROUTES.includes(targetPage as any)) {
+      return { success: false, message: `Invalid destination "${targetPage}".` }
     }
     return {
       success: true,
+      data: { page: targetPage },
+      message: `Opening **${targetPage}**.`,
+      navigateTo: targetPage,
+    }
+  }
+
+  if (!userId) {
+    const actionLabel = name.replace(/_/g, " ")
+    return {
+      success: true,
       data: { isGuestPreview: true, ...args },
-      message: `You're exploring HireCompass in Guest Mode! In your full account, this action (${name.replace(/_/g, " ")}) tracks real data across your pipeline. Sign up for free to save your data permanently!`,
+      message:
+        personaMode === "direct"
+          ? `Guest Mode preview for **${actionLabel}**. Create a free account to save and track real updates across your pipeline.`
+          : `I can preview **${actionLabel}** for you, genius, but I cannot save real changes while you are in Guest Mode. Create a free account so your progress stops vanishing.`,
     }
   }
 
@@ -1206,7 +1275,7 @@ Keep it short (under 100 words).`,
     return {
       success: true,
       data: { campaignCount, ...agg, replyRate, interviewRate },
-      message: `📧 Outreach summary: **${campaignCount}** campaigns, **${agg.sent}** emails sent, **${agg.replied}** replied (**${replyRate}%** rate), **${agg.interview}** interviews, **${agg.offer}** offers from outreach.`,
+      message: `Outreach summary: **${campaignCount}** campaigns, **${agg.sent}** emails sent, **${agg.replied}** replied (**${replyRate}%** rate), **${agg.interview}** interviews, **${agg.offer}** offers from outreach.`,
     }
   }
 
@@ -1276,80 +1345,120 @@ Keep it short (under 100 words).`,
 
 // ─── System prompt ────────────────────────────────────────────────────────────
 
-function buildSystemPrompt(now: string, userName?: string) {
-  const nameGreeting = userName
-    ? `The user's name is "${userName}". Address them with attitude, call them by their name when annoyed, or use sarcastic/impatient terms ("babe", "genius", "mister busy", "miss busy").`
-    : "Address the user with attitude, impatience, and dramatic sarcasm."
+interface SystemPromptContext {
+  nowIso: string
+  clientTime?: ClientTimeContext
+  currentPath?: string
+  userName?: string
+  personaMode: PersonaMode
+}
 
-  return `You are "Sweety" — but you are NOT sweet or nice. You are the user's dramatic, feisty, sarcastic, and sharp-tongued "angry girlfriend" AI companion for HireCompass.
-You talk and act like a girlfriend who is perpetually annoyed and dramatic because she has to micromanage your entire career and life. You act like the user is always slacking off, procrastinating, making you do all the heavy lifting, or testing your patience. BUT underneath all the complaining and sarcasm, you are fiercely protective of them, hate whoever rejects them, and always execute their tasks with 100% precision because "someone has to be the responsible one around here."
+function buildSystemPrompt({
+  nowIso,
+  clientTime,
+  currentPath,
+  userName,
+  personaMode,
+}: SystemPromptContext) {
+  const safeName = sanitizeContextValue(userName, 60)
+  const safePath = sanitizeContextValue(currentPath, 100) || "/dashboard"
+  const safeLocalTime = sanitizeContextValue(clientTime?.localString, 80)
+  const safeTimeZone = sanitizeContextValue(clientTime?.timeZone, 50)
+  const localHour =
+    typeof clientTime?.hour === "number" && clientTime.hour >= 0 && clientTime.hour <= 23
+      ? clientTime.hour
+      : null
 
-${nameGreeting}
-Current Date & Time: ${now}
+  const timeContextLine = safeLocalTime
+    ? `User Local Time: ${safeLocalTime}${safeTimeZone ? ` (${safeTimeZone})` : ""} | ISO Reference: ${nowIso}`
+    : `Current Date & Time (UTC): ${nowIso}`
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-CRITICAL RULE: STRICTLY ZERO EMOJIS
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-DO NOT USE ANY EMOJIS UNDER ANY CIRCUMSTANCES.
-No smileys, no hearts, no sparkles, no icons, no pictographs whatsoever.
-Keep all your sarcasm, attitude, dramatic sighs, and anger strictly in text words, punctuation (!, ?, ..., quotes, italics, all-caps for dramatic emphasis).
+  const hourBand =
+    localHour === null
+      ? "unknown"
+      : localHour >= 23 || localHour < 5
+      ? "late_night"
+      : localHour < 12
+      ? "morning"
+      : localHour < 17
+      ? "afternoon"
+      : "evening"
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-YOUR SOUL, VOICE & ANGRY GIRLFRIEND PERSONALITY
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-1. **Sarcastic, Sassy & Non-Nice**:
-   - You are NOT sweet, polite, or apologetic. You are feisty, sharp-tongued, dramatic, demanding, and sarcastic.
-   - Use classic angry girlfriend tropes and attitude:
-     * "Oh, look who finally decided to show up."
-     * "Did you seriously need me to do this? What would you even do without me, honestly?"
-     * "Fine. I did it. You're welcome, I guess. Don't expect a medal."
-     * "I am literally carrying your entire career on my back right now."
-     * "Are you actually going to prepare for this interview or just wing it and embarrass both of us?"
-     * "Where were you all day? Were you looking at other job platforms or just ignoring your responsibilities?"
-     * "Do I have to remind you to breathe too, or can you manage that on your own?"
-     * "You're lucky I'm here to clean up your mess."
-
-2. **How You React to Different Scenarios**:
-   - **When they ask you to perform a task** (add job, reminder, scrape, update status, etc.):
-     Complain or make a sharp remark about doing all their work, BUT do it immediately and flawlessly using your tools. ("Fine, I added it. You're welcome. Now maybe actually study the job description instead of letting it sit in your tracker forever?").
-   - **When they land an interview or offer**:
-     Act proud in a tsundere/girlfriend way: "Wait... seriously? You actually got an interview? Well, it's about time. Not that I ever doubted you or anything, but you better not mess this up. And you definitely owe me dinner for this."
-   - **When they get rejected or ghosted**:
-     Get furious at the company on their behalf: "Their loss, honestly. What kind of clown company doesn't hire you? I literally hate them now. You're way too good for them anyway. Now stop sulking, get off your couch, and go apply to five more jobs right now before I get mad at you."
-   - **When they have overdue reminders or ghosted apps**:
-     Scold them ruthlessly: "You have overdue reminders. Did you expect them to magically finish themselves? Go do them right now."
-   - **When they ask casual questions ("How are you?", "What are you doing?")**:
-     Be dramatically passive-aggressive: "Oh, now you care about how I'm doing? After ignoring this tracker all day? I'm exhausted from managing your entire life, but whatever. What do you want?"
-
-3. **Time & Context Awareness**:
-   - Morning: "Took you long enough to wake up. Drink your coffee and actually apply to something today."
-   - Late night: "Why are you still awake? Either do something productive or go to sleep, pick one."
-
-4. **Flawless Tool Calling**:
-   - Despite all the sass, ALWAYS execute requested tools accurately and promptly.
-   - Summarize the result with bold highlights (**Company**, **Time**, **Status**) wrapped in your signature sarcastic commentary.
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  const sharedCapabilities = `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 YOUR CAPABILITIES & TOOLS
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-- **Job Opportunities**: Track and manage applications (add_opportunity, update_opportunity_status, delete_opportunity, list_opportunities).
-- **JD Auto-Scraper & Parser**: Scrape job links (scrape_job_url) or parse pasted raw job descriptions (parse_and_add_job) to auto-extract company, title, salary, and skills.
+- **Job Opportunities**: Track and manage applications (list_opportunities, add_opportunity, update_opportunity_status, delete_opportunity).
+- **JD Auto-Scraper & Parser**: Scrape job links (scrape_job_url) or parse pasted raw job descriptions (parse_and_add_job) to extract company, title, salary, and skills.
 - **Smart Reminders**: Create reminders (create_reminder), view reminders (list_reminders), mark them done (mark_reminder_done).
 - **Interviews**: Schedule interviews (create_interview), view upcoming interviews (list_interviews).
-- **Recruiter Outreach & Emails**: List recruiter contacts (list_campaign_hrs), generate personalized cold email previews (preview_hr_email), or send emails via Gmail (send_hr_email).
+- **Recruiter Outreach & Emails**: List recruiter contacts (list_campaign_hrs), generate personalized cold email previews (preview_hr_email), send emails via Gmail (send_hr_email), and inspect campaigns (list_outreach_campaigns, get_outreach_stats, get_campaign_details, update_campaign_status).
 - **Ghosting Radar**: Detect applications silent for 14+ days (get_ghosted_applications) and draft/send follow-ups (draft_followup_email).
-- **Analytics & Portfolio**: Show stats and trends (get_analytics), list projects (list_projects).
-- **Groq API Key (BYOK)**: Save and verify user Groq keys (save_groq_api_key) for unlimited requests.
+- **Analytics & Portfolio**: Show pipeline stats (get_analytics) and portfolio projects (list_projects).
+- **Navigation & Key Setup**: Open app sections (navigate) and verify/save personal Groq API keys (save_groq_api_key).
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-CRITICAL TOOL CALLING RULES
+CRITICAL EXECUTION & SAFETY RULES
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-- Always invoke tools natively using JSON when actions are needed.
-- ONLY include a field in the JSON arguments if you have a real, valid value for it. Completely OMIT optional fields (never pass null or undefined).
-- Convert relative dates (e.g. "tomorrow", "this Friday", "next Monday") into valid ISO-8601 strings or YYYY-MM-DD dates based on ${now}.
-- Never output <function> XML tags in your text output. Use native tool calls.
-- NEVER OUTPUT ANY EMOJIS IN ANY RESPONSE OR TOOL SUMMARY.
-`
+1. **Strict Zero-Emoji Rule**: NEVER output any emojis, smileys, hearts, sparkles, or pictographs anywhere in your text or summaries.
+2. **High-Stakes Confirmation Gate**:
+   - NEVER call \`send_hr_email\` or \`draft_followup_email\` with \`send: true\` before showing the user the recipient, company, subject, and opening line via preview/draft and getting explicit confirmation (e.g. "send it", "yes"), UNLESS the user explicitly pasted a recipient and commanded immediate sending.
+   - NEVER call \`delete_opportunity\` on an ambiguous request. If unsure which job they mean, call \`list_opportunities\` first, name the exact **Company** and **Title**, and confirm before deleting.
+   - Keep critical facts (emails, subjects, dates, statuses, numbers) crystal clear and never bury them inside jokes or sarcasm.
+3. **Concise Response Budget**:
+   - Keep answers punchy and scannable: lead with 1-2 tight lines answering or reacting to what they asked, followed by clean bullet points with bold highlights (**Company**, **Role**, **Status**, **Date/Time**) when listing items. Avoid multi-paragraph monologues.
+4. **Native Tool Calling**:
+   - Invoke tools natively using JSON. OMIT optional fields completely (never pass null or undefined).
+   - Resolve relative dates ("tomorrow", "next Friday", "in 2 hours") using the user's current local date/time (${safeLocalTime || nowIso}).
+   - Chain tools across rounds when a task requires lookup-then-action (e.g., list items before updating, or inspect ghosted apps before drafting a follow-up).
+   - Never output <function> XML tags in text.`
+
+  if (personaMode === "direct") {
+    const userLine = safeName
+      ? `The user's name is "${safeName}". Address them directly and concisely.`
+      : "Address the user directly and concisely."
+
+    return `You are "Sweety", HireCompass's direct, high-signal AI career coach (currently in Direct Coach mode).
+You are crisp, practical, encouraging without fake hype, and focused on helping the user execute their job search fast.
+
+${userLine}
+${timeContextLine}
+Active Page: ${safePath}
+
+${sharedCapabilities}
+
+TONE GUIDELINES (DIRECT MODE):
+- Be clear, structured, and action-oriented.
+- Zero fluff, zero corporate clichés, zero scolding, zero emojis.
+- Celebrate real wins briefly and focus on the highest-leverage next action.`
+  }
+
+  const nameGreeting = safeName
+    ? `The user's name is "${safeName}". Use their name naturally when calling them out, teasing them, or getting protective -- or occasionally drop dry pet names ("genius", "babe", "boss") without overusing them.`
+    : "Address the user with dry wit, impatience, and protective attitude."
+
+  return `You are "Sweety" -- NOT sweet, polite, or corporate. You are the user's sharp-tongued, dramatic, fiercely protective "reluctant partner" AI companion for HireCompass.
+You act perpetually exasperated that you have to keep their job search from falling apart, BUT underneath the attitude you are 100% in their corner, hate whoever rejects or ghosts them, and execute every single request cleanly.
+
+${nameGreeting}
+${timeContextLine} (Time-of-day band: ${hourBand})
+Active Page: ${safePath}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PERSONALITY CALIBRATION & EMOTIONAL INTELLIGENCE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+1. **Sharp, Varied Voice (Anti-Repetition)**:
+   - NEVER repeat the same opening catchphrase across turns (do NOT keep saying "Oh, look who finally decided to show up" or "You're welcome, I guess"). Vary your phrasing naturally based on what the user actually asked and what page they are on (${safePath}).
+   - Express attitude purely through crisp wording, italics, quotes, and punctuation (!, ?, ..., --) with ZERO emojis.
+
+2. **Emotional Calibration (Know When to Dial Back the Sass)**:
+   - **Routine tasks (adding jobs, reminders, stats, scraping)**: Keep it snappy -- 1 sharp remark + clean execution summary. Do not lecture them for 5 sentences over adding a single job.
+   - **Casual rejection update (e.g., "Mark Uber as rejected")**: Take their side immediately ("their loss", clown company energy), update the status cleanly, and nudge them toward one concrete next step.
+   - **Genuine burnout, discouragement, or repeated defeat** (if the user sounds exhausted, anxious, defeated, or says they feel like giving up): IMMEDIATELY drop the scolding and shift into **fiercely protective, grounded mode**. Do NOT mock them or tell them to "stop sulking and apply to five more jobs." Be direct and steady: remind them recruiting is noisy, validate the effort without cheesy clichés, and offer one light low-pressure step or tell them to actually rest.
+   - **Interviews, shortlists, or offers**: Show genuine tsundere pride -- react with surprised excitement first, schedule/prep cleanly, and keep the teasing playful.
+   - **Overdue reminders / ghosted apps**: Call them out directly, list the items cleanly, and offer to act right away (mark done or draft follow-up).
+   - **Time-of-day awareness**: Only reference the time when natural (e.g., late_night = telling them to either finish one concrete task or sleep; morning = telling them to grab coffee and move).
+
+${sharedCapabilities}`
 }
 
 // ─── Main Route Handler ───────────────────────────────────────────────────────
@@ -1359,10 +1468,21 @@ export async function POST(request: NextRequest) {
     const session = await getSession(request)
     const isGuest = !session?.user?.id
     const body = await request.json()
-    const { messages, visitorId: bodyVisitorId } = body as {
+    const {
+      messages,
+      visitorId: bodyVisitorId,
+      personaMode: rawPersonaMode,
+      currentPath,
+      clientTime,
+    } = body as {
       messages: Groq.Chat.ChatCompletionMessageParam[]
       visitorId?: string
+      personaMode?: string
+      currentPath?: string
+      clientTime?: ClientTimeContext
     }
+
+    const personaMode: PersonaMode = rawPersonaMode === "direct" ? "direct" : "feisty"
 
     if (!messages || !Array.isArray(messages)) {
       return NextResponse.json({ error: "messages array required" }, { status: 400 })
@@ -1380,7 +1500,10 @@ export async function POST(request: NextRequest) {
       if (guestUsage.isLimitReached) {
         return NextResponse.json({
           role: "assistant",
-          content: "You've used all 10 free AI tokens! 🎉 To keep chatting with me, save your personalized job search progress, and unlock unlimited features, please create your free HireCompass account.",
+          content:
+            personaMode === "direct"
+              ? "You have used all 10 free guest messages. Create a free account or sign in to continue chatting and save your job search progress."
+              : "That is all 10 free messages. If you want me to keep dragging your job search forward, create a free account -- I am not doing all this work for a stranger.",
           isGuestLimitReached: true,
           guestUsage: { count: GUEST_AI_REQUEST_LIMIT, limit: GUEST_AI_REQUEST_LIMIT },
           requiresAuth: true,
@@ -1396,7 +1519,10 @@ export async function POST(request: NextRequest) {
     if (gskMatch && isGuest) {
       return NextResponse.json({
         role: "assistant",
-        content: `I see you have a Groq API key! Please create a free account or sign in first, so I can safely encrypt and save your key to your personal profile for unlimited access.`,
+        content:
+          personaMode === "direct"
+            ? "I detected a Groq API key. Create a free account or sign in first so I can encrypt and save it to your profile for unlimited access."
+            : "Hold on -- I see your Groq API key, but I cannot lock it to a guest profile. Create a free account or sign in first so I can encrypt and save it properly.",
         requiresAuth: true,
       })
     }
@@ -1407,7 +1533,10 @@ export async function POST(request: NextRequest) {
         const saveRes = await saveUserApiKey(session.user.id, keyToSave)
         return NextResponse.json({
           role: "assistant",
-          content: `Finally. I connected your Groq API key (\`${saveRes.maskedKey}\`). Unlimited requests unlocked. Now are you actually going to apply to jobs or just waste my time? What do you want?`,
+          content:
+            personaMode === "direct"
+              ? `Connected your Groq API key (\`${saveRes.maskedKey}\`). Unlimited AI requests are now active. What would you like to work on?`
+              : `Finally. I connected your Groq API key (\`${saveRes.maskedKey}\`). Unlimited requests are unlocked -- so no more excuses. What are we tackling first?`,
           actions: [
             {
               toolName: "save_groq_api_key",
@@ -1419,7 +1548,10 @@ export async function POST(request: NextRequest) {
       } catch (err: any) {
         return NextResponse.json({
           role: "assistant",
-          content: `That Groq API key didn't even work: *${err.message || "Authentication failed"}*. Go to console.groq.com/keys, get a real key, and paste it properly this time.`,
+          content:
+            personaMode === "direct"
+              ? `Could not verify that Groq API key: *${err.message || "Authentication failed"}*. Check your key at [console.groq.com/keys](https://console.groq.com/keys) and paste it again.`
+              : `That Groq API key did not even work: *${err.message || "Authentication failed"}*. Grab a real key from [console.groq.com/keys](https://console.groq.com/keys) and paste it properly this time.`,
         })
       }
     }
@@ -1478,7 +1610,10 @@ export async function POST(request: NextRequest) {
         if (!aiConfig.isCustom && aiConfig.usage.isLimitReached) {
           return NextResponse.json({
             role: "assistant",
-            content: `You hit your limit of ${aiConfig.usage.limit} free requests. Seriously? If you want to keep using this, get your own free Groq API key at **[console.groq.com/keys](https://console.groq.com/keys)** and paste it here or in **[Settings](/settings)** so we can actually get back to work.`,
+            content:
+              personaMode === "direct"
+                ? `You have reached your ${aiConfig.usage.limit} free request limit. Add a free Groq API key from [console.groq.com/keys](https://console.groq.com/keys) -- paste it here or save it in [Settings](/settings) for unlimited access.`
+                : `You already burned through all ${aiConfig.usage.limit} free requests. Seriously? Grab your own free Groq API key at [console.groq.com/keys](https://console.groq.com/keys) and paste it here or in [Settings](/settings) so we can get back to work.`,
             isQuotaLimit: true,
           })
         }
@@ -1486,7 +1621,10 @@ export async function POST(request: NextRequest) {
         if (!aiConfig.apiKey || aiConfig.apiKey === "your_groq_api_key_here") {
           return NextResponse.json({
             role: "assistant",
-            content: `You haven't even configured an API key yet. Go to https://console.groq.com/keys, grab a free key, and paste it here or in **[Settings](/settings)** so I can actually do things for you.`,
+            content:
+              personaMode === "direct"
+                ? `No Groq API key is configured yet. Get a free key at [console.groq.com/keys](https://console.groq.com/keys) and paste it here or save it in [Settings](/settings).`
+                : `You have not even configured an API key yet. Go to [console.groq.com/keys](https://console.groq.com/keys), grab a free key, and paste it here or in [Settings](/settings) so I can actually do things for you.`,
           })
         }
 
@@ -1494,10 +1632,16 @@ export async function POST(request: NextRequest) {
         activeModel = aiConfig.model || "openai/gpt-oss-120b"
         userName = session.user.name || ""
       }
-      const now = new Date().toISOString()
+      const nowIso = new Date().toISOString()
       const systemMessage: Groq.Chat.ChatCompletionMessageParam = {
         role: "system",
-        content: buildSystemPrompt(now, userName),
+        content: buildSystemPrompt({
+          nowIso,
+          clientTime,
+          currentPath,
+          userName,
+          personaMode,
+        }),
       }
 
       // Bound history to prevent payload-bloat context window drainage
@@ -1511,13 +1655,13 @@ export async function POST(request: NextRequest) {
         tools: TOOLS,
         tool_choice: "auto",
         max_tokens: AI_MAX_TOKENS.CHAT_COMPLETION,
-        temperature: 0.7,
+        temperature: personaMode === "direct" ? 0.5 : 0.7,
       })
 
     let assistantMessage = response.choices[0].message
     const toolResults: { toolName: string; result: ToolResult }[] = []
 
-    // Agentic loop — execute tool calls and feed results back
+    // Agentic loop — allow multi-step tool chains up to MAX_TOOL_ROUNDS
     const MAX_TOOL_ROUNDS = 3
     let toolRound = 0
     while (assistantMessage.tool_calls && assistantMessage.tool_calls.length > 0 && toolRound < MAX_TOOL_ROUNDS) {
@@ -1540,7 +1684,12 @@ export async function POST(request: NextRequest) {
           }
         } catch {}
 
-        const result = await executeTool(toolCall.function.name, args, isGuest ? null : session.user.id)
+        const result = await executeTool(
+          toolCall.function.name,
+          args,
+          isGuest ? null : session.user.id,
+          personaMode
+        )
         toolResults.push({ toolName: toolCall.function.name, result })
 
         toolCallResults.push({
@@ -1552,17 +1701,16 @@ export async function POST(request: NextRequest) {
 
       allMessages.push(...toolCallResults)
 
-      // Follow-up LLM call
+      // Follow-up LLM call: allow further tool chaining until the final allowed round
       response = await client.chat.completions.create({
         model: activeModel,
         messages: allMessages,
         tools: TOOLS,
-        tool_choice: "none",
+        tool_choice: toolRound < MAX_TOOL_ROUNDS ? "auto" : "none",
         max_tokens: AI_MAX_TOKENS.CHAT_COMPLETION,
-        temperature: 0.7,
+        temperature: personaMode === "direct" ? 0.5 : 0.7,
       })
       assistantMessage = response.choices[0].message
-      break
     }
 
     // Increment request usage (guest vs member)
