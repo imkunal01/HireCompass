@@ -841,4 +841,18 @@ We are actively building the **Preparation Ecosystem** for HireCompass, consisti
   - **Verification**:
     * `npx tsc --noEmit`: Clean (0 errors).
 
+- **2026-12-11 (Sweety AI Copilot Upgrade — Persona Calibration, Multi-Round Tools & Context-Aware UI)**:
+  - **Communication & Agentic Upgrades (`app/api/agent/chat/route.ts`)**:
+    * Rewrote `buildSystemPrompt` with anti-repetition rules, concise response formatting, high-stakes confirmation gates (preview before `send_hr_email` / `draft_followup_email` send, target verification before `delete_opportunity`), and emotional calibration (fiercely protective mode during burnout/discouragement while preserving sharp wit for routine tasks).
+    * Added dual persona support (`feisty` vs `direct` mode), strict zero-emoji enforcement across hardcoded responses and `get_outreach_stats`, local client time awareness, and active dashboard route awareness.
+    * Fixed the multi-round tool execution loop (`MAX_TOOL_ROUNDS = 3`, allowing intermediate `auto` tool chaining instead of breaking after 1 round) and added an explicit allowlist-validated `navigate` tool to `TOOLS`.
+  - **UI & Responsiveness (`components/features/agent/agent-chat.tsx`)**:
+    * Added a `Feisty` / `Direct` mode toggle in the chat header (persisted in `localStorage` under `sweety_persona_mode`), updated hardcoded clear/error/guest-barrier copy, and introduced route- and time-aware greetings, mount popups, and suggestion chips.
+    * Upgraded `renderMarkdown` to fix dark-mode bold contrast (`dark:text-white`) and safely render inline code, bullet lists, internal route links, and external links.
+    * Added `Escape`-to-close, auto-growing textarea input, complete tool icon/summary coverage in `ActionCard`, and client timezone/path payload injection.
+  - **Verification**:
+    * `npx tsc --noEmit`: Clean (0 errors).
+    * `npm run lint`: Clean (0 errors; only pre-existing `<img>` warning in `agent-chat.tsx`).
+
+
 
